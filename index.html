@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Hill Climb Racing - Coins</title>
+
+<style>
+body{
+    margin:0;
+    overflow:hidden;
+    background:#87CEEB;
+}
+
+canvas{
+    display:block;
+}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<script>
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function resize(){
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+
+resize();
+window.addEventListener("resize", resize);
+
+//////////////////////////////////////////////////
+// INPUT
+//////////////////////////////////////////////////
+
+const keys = {};
+
+document.addEventListener("keydown", e=>{
+    keys[e.key] = true;
+});
+
+document.addEventListener("keyup", e=>{
+    keys[e.key] = false;
+});
+
+//////////////////////////////////////////////////
+// TERRAIN
+//////////////////////////////////////////////////
+
+const terrain = [];
+
+for(let x=0;x<30000;x+=20){
+
+    const y =
+        500 +
+        Math.sin(x*0.005)*100 +
+        Math.sin(x*0.002)*150 +
+        Math.sin(x*0.015)*30;
+
+    terrain.push({x,y});
+}
+
+function groundY(x){
+
+    const i = Math.floor(x/20);
+
+    if(i < 0 || i >= terrain.length-1)
+        return 600;
+
+    const p1 = terrain[i];
+    const p2 = terrain[i+1];
+
+    const t = (x-p1.x)/(p2.x-p1.x);
+
+    return p1.y + (p2.y-p1.y)*t;
+}
+
+//////////////////////////////////////////////////
+// COINS
+//////////////////////////////////////////////////
+
+const coins = [];
+let score = 0;
+
+for(let x=300;x<30000;x+=150){
+
+    if(Math.random() < 0.9){
+
+        coins.push({
+            x:x,
+            y:groundY(x)-18,
+            collected:false
+        });
+    }
+}
+
+//////////////////////////////////////////////////
+// CAR
+//////////////////////////////////////////////////
+
+const car = {
+
+    x:200,
+    y:200,
+
+    vx:0,
+
+    angle:0,
+
+    wheelBase:70,
+    wheelRadius:18,
+
+    wheelRotation:0
+};
+
+//////////////////////////////////////////////////
+// UPDATE
+//////////////////////////////////////////////////
+
+function update(){
+
+    let throttle = 0;
+
+    if(keys["ArrowRight"])
+        throttle = 1;
+
+    if(keys["ArrowLeft"])
+        throttle = -1;
+
+    const frontX = car.x + car.wheelBase/2;
+    const backX = car.x - car.wheelBase/2;
+
+    const frontY = groundY(frontX);
+    const backY = groundY(backX);
+
+    const slope = Math.atan2(
+        frontY-backY,
+        car.wheelBase
+    );
+
+    car.vx += Math.cos(slope) * throttle * 0.25;
+
+    car.vx *= 0.99;
+
+    car.x += car.vx;
+
+    const fY = groundY(car.x + car.wheelBase/2);
+    const bY = groundY(car.x - car.wheelBase/2);
+
+    car.y = (fY+bY)/2 - car.wheelRadius;
+
+    car.angle = Math.atan2(
+        fY-bY,
+        car.wheelBase
+    );
+
+    car.wheelRotation += car.vx * 0.05;
+
+    //////////////////////////////////////////
+    // COLLECT COINS
+    //////////////////////////////////////////
+
+    for(const coin of coins){
+
+        if(coin.collected)
+            continue;
+
+        const dx = coin.x - car.x;
+        const dy = coin.y - (car.y - 15);
+
+        const dist = Math.sqrt(dx*dx + dy*dy);
+
+        if(dist < 70){
+
+            coin.collected = true;
+            score++;
+        }
+    }
+}
+
+//////////////////////////////////////////////////
+// TERRAIN
+//////////////////////////////////////////////////
+
+function drawTerrain(cameraX){
+
+    ctx.beginPath();
+
+    ctx.moveTo(-cameraX, canvas.height);
+
+    for(const p of terrain){
+
+        ctx.lineTo(
+            p.x-cameraX,
+            p.y
+        );
+    }
+
+    ctx.lineTo(
+        terrain[terrain.length-1].x-cameraX,
+        canvas.height
+    );
+
+    ctx.closePath();
+
+    ctx.fillStyle="#4CAF50";
+    ctx.fill();
+
+    ctx.strokeStyle="#2E7D32";
+    ctx.lineWidth=4;
+    ctx.stroke();
+}
+
+//////////////////////////////////////////////////
+// COINS
+//////////////////////////////////////////////////
+
+function drawCoins(cameraX){
+
+    for(const coin of coins){
+
+        if(coin.collected)
+            continue;
+
+        const x = coin.x - cameraX;
+
+        ctx.beginPath();
+        ctx.arc(
+            x,
+            coin.y,
+            14,
+            0,
+            Math.PI*2
+        );
+
+        ctx.fillStyle="gold";
+        ctx.fill();
+
+        ctx.strokeStyle="#CC9900";
+        ctx.lineWidth=3;
+        ctx.stroke();
+
+        ctx.fillStyle="white";
+        ctx.font="bold 14px Arial";
+        ctx.fillText(
+            "$",
+            x-4,
+            coin.y+5
+        );
+    }
+}
+
+//////////////////////////////////////////////////
+// WHEEL
+//////////////////////////////////////////////////
+
+function drawWheel(x,y,r){
+
+    ctx.save();
+
+    ctx.translate(x,y);
+    ctx.rotate(car.wheelRotation);
+
+    ctx.beginPath();
+    ctx.arc(0,0,r,0,Math.PI*2);
+
+    ctx.fillStyle="black";
+    ctx.fill();
+
+    ctx.strokeStyle="white";
+    ctx.lineWidth=2;
+
+    for(let i=0;i<6;i++){
+
+        const a = i*Math.PI/3;
+
+        ctx.beginPath();
+        ctx.moveTo(0,0);
+
+        ctx.lineTo(
+            Math.cos(a)*r,
+            Math.sin(a)*r
+        );
+
+        ctx.stroke();
+    }
+
+    ctx.restore();
+}
+
+//////////////////////////////////////////////////
+// CAR
+//////////////////////////////////////////////////
+
+function drawCar(cameraX){
+
+    const frontX = car.x + car.wheelBase/2;
+    const backX = car.x - car.wheelBase/2;
+
+    const frontY = groundY(frontX);
+    const backY = groundY(backX);
+
+    drawWheel(
+        backX-cameraX,
+        backY,
+        car.wheelRadius
+    );
+
+    drawWheel(
+        frontX-cameraX,
+        frontY,
+        car.wheelRadius
+    );
+
+    ctx.save();
+
+    ctx.translate(
+        car.x-cameraX,
+        car.y-20
+    );
+
+    ctx.rotate(car.angle);
+
+    ctx.fillStyle="red";
+
+    ctx.fillRect(
+        -45,
+        -15,
+        90,
+        30
+    );
+
+    ctx.fillStyle="#8B0000";
+
+    ctx.fillRect(
+        -10,
+        -35,
+        35,
+        20
+    );
+
+    ctx.restore();
+}
+
+//////////////////////////////////////////////////
+// DRAW
+//////////////////////////////////////////////////
+
+function draw(){
+
+    ctx.clearRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    ctx.fillStyle="#87CEEB";
+    ctx.fillRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    const cameraX =
+        car.x - canvas.width/2;
+
+    drawTerrain(cameraX);
+    drawCoins(cameraX);
+    drawCar(cameraX);
+
+    ctx.fillStyle="black";
+    ctx.font="24px Arial";
+
+    ctx.fillText(
+        "Distance: " +
+        Math.floor(car.x),
+        20,
+        40
+    );
+
+    ctx.fillText(
+        "Speed: " +
+        Math.floor(Math.abs(car.vx)*50),
+        20,
+        80
+    );
+
+    ctx.fillText(
+        "Coins: " +
+        score,
+        20,
+        120
+    );
+
+    ctx.fillText(
+        "← → Drive",
+        20,
+        160
+    );
+}
+
+//////////////////////////////////////////////////
+// LOOP
+//////////////////////////////////////////////////
+
+function gameLoop(){
+
+    update();
+    draw();
+
+    requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+
+</script>
+
+</body>
+</html>
